@@ -53,11 +53,10 @@ type EksCredentialHandlerOpts struct {
 	// expiry for one from it. Every other entry, and every entry while it's nil,
 	// refreshes through the general delegate with its stored token.
 	WorkloadIdentityTokens credcache.TokenSource
-	// PodStore, when set, is the node-scoped pod store the cache checks before
-	// renewing an entry, so it skips (and promptly evicts) credentials for pods
-	// no longer on the node. cmd sets it with --enable-pod-liveness and starts it
-	// beside the servers; until it has synced the cache renews as before. Nil,
-	// the agent renews as before.
+	// EnablePodLiveness is --enable-pod-liveness: cmd builds PodStore when it is set.
+	EnablePodLiveness bool
+	// PodStore is the pod store the cache checks before renewing an entry, so
+	// renewals skip pods gone from the node. Nil, or not yet synced, renews as before.
 	PodStore podstore.Interface
 }
 

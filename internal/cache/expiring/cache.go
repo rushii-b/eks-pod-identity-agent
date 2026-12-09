@@ -379,6 +379,7 @@ func (c *cache[K, V]) Modify(k K, f func(V) V) (V, bool) {
 func (c *cache[K, V]) Delete(k K) bool {
 	c.mu.Lock()
 	v, evicted := c.delete(k)
+	// onEvicted is caller-supplied and may re-enter the cache, so it runs unlocked.
 	c.mu.Unlock()
 	if evicted && c.onEvicted != nil {
 		c.onEvicted(k, v)

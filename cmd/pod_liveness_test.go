@@ -13,11 +13,12 @@ import (
 	"go.amzn.com/eks/eks-pod-identity-agent/pkg/handlers"
 )
 
-// cachingCredentialOpts are credential options with caching on, which pod
-// liveness needs.
-func cachingCredentialOpts() handlers.EksCredentialHandlerOpts {
+// podLivenessCredentialOpts are credential options with pod liveness on, over
+// the caching it needs.
+func podLivenessCredentialOpts() handlers.EksCredentialHandlerOpts {
 	return handlers.EksCredentialHandlerOpts{
 		ClusterName: "test-cluster", CredentialRenewal: time.Hour, MaxCacheSize: 100,
+		EnablePodLiveness: true,
 	}
 }
 
@@ -29,11 +30,11 @@ func TestBuildSharedCredentialManager_PodLivenessOn_SyncsItsOwnStoreInTheBackgro
 	g := NewWithT(t)
 	builds := countNodeClientBuilds(t, newWINodeClientset("system:node:"+wiTestNode))
 	built := captureCredentialManagerOpts(t)
-	credentialOpts := cachingCredentialOpts()
+	credentialOpts := podLivenessCredentialOpts()
 	workloadIdentityOpts := wiOpts
 	workloadIdentityOpts.Enabled = false
 
-	clients, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts, true)
+	clients, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts)
 
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(clients).To(BeNil())
@@ -58,10 +59,10 @@ func TestBuildSharedCredentialManager_PodLivenessOn_ReusesTheWorkloadIdentitySto
 	g := NewWithT(t)
 	builds := countNodeClientBuilds(t, newWINodeClientset("system:node:"+wiTestNode))
 	built := captureCredentialManagerOpts(t)
-	credentialOpts := cachingCredentialOpts()
+	credentialOpts := podLivenessCredentialOpts()
 	workloadIdentityOpts := wiOpts
 
-	clients, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts, true)
+	clients, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts)
 
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(builds.Load()).To(Equal(int32(1)), "no second node client")
@@ -77,12 +78,12 @@ func TestBuildSharedCredentialManager_PodLivenessOn_CachingOff_BuildsNothing(t *
 	g := NewWithT(t)
 	builds := countNodeClientBuilds(t, newWINodeClientset("system:node:"+wiTestNode))
 	built := captureCredentialManagerOpts(t)
-	credentialOpts := cachingCredentialOpts()
+	credentialOpts := podLivenessCredentialOpts()
 	credentialOpts.MaxCacheSize = 0
 	workloadIdentityOpts := wiOpts
 	workloadIdentityOpts.Enabled = false
 
-	_, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts, true)
+	_, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts)
 
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(sync).To(BeNil())
@@ -101,11 +102,11 @@ func TestBuildSharedCredentialManager_PodLivenessOn_NodeClientFails_FailsOpen(t 
 	}
 	t.Cleanup(func() { newNodeClient = original })
 	built := captureCredentialManagerOpts(t)
-	credentialOpts := cachingCredentialOpts()
+	credentialOpts := podLivenessCredentialOpts()
 	workloadIdentityOpts := wiOpts
 	workloadIdentityOpts.Enabled = false
 
-	_, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts, true)
+	_, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts)
 
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(sync).To(BeNil())
@@ -118,11 +119,12 @@ func TestBuildSharedCredentialManager_PodLivenessOff_BuildsNoStore(t *testing.T)
 	g := NewWithT(t)
 	builds := countNodeClientBuilds(t, newWINodeClientset("system:node:"+wiTestNode))
 	built := captureCredentialManagerOpts(t)
-	credentialOpts := cachingCredentialOpts()
+	credentialOpts := podLivenessCredentialOpts()
+	credentialOpts.EnablePodLiveness = false
 	workloadIdentityOpts := wiOpts
 	workloadIdentityOpts.Enabled = false
 
-	_, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts, false)
+	_, sync, err := buildSharedCredentialManager(t.Context(), &credentialOpts, &workloadIdentityOpts)
 
 	g.Expect(err).ToNot(HaveOccurred())
 	g.Expect(sync).To(BeNil())

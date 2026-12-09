@@ -137,18 +137,10 @@ env:
 
 fullnameOverride: "eks-pod-identity-agent"
 
-# podLivenessCheck lets the agent watch this node's pods (via a node-scoped
-# informer, authenticating as the node identity) and skip renewing -- and
-# promptly evict -- credentials for pods that no longer exist, reducing needless
-# AssumeRoleForPodIdentity calls to EKS Auth under high pod churn.
-#
-# When enabled the chart passes --enable-pod-liveness to the agent. The Node 
-# authorizer scopes the node identity's read to this node's own pods. The node's 
-# IAM role must be mapped to system:node:<nodeName> (standard on EKS).
-#
-# Disabled by default. When enabled, the informer can still be turned off by
-# setting this back to false; when disabled the agent fails open and renews as
-# before.
+# podLivenessCheck watches this node's pods as the node identity and skips renewing
+# (and promptly evicts) credentials for pods that are gone, cutting needless
+# AssumeRoleForPodIdentity calls under pod churn. Needs the node's IAM role mapped to
+# system:node:<nodeName>, standard on EKS. Off by default; off, the agent renews as before.
 podLivenessCheck:
   enabled: false
 

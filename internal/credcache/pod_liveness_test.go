@@ -15,10 +15,11 @@ import (
 // *podstore.Store and the fake are what cmd hands the cache.
 var _ podPresenceChecker = (*podstoretest.Store)(nil)
 
-// TestCache_Refresh_PodGone_ForgetsInsteadOfRenewing proves a refresh for a pod
-// a synced store no longer holds calls no source, drops the entry, and refuses
-// a later Store for the pod, so a fetch racing the refresh cannot cache it again.
-func TestCache_Refresh_PodGone_ForgetsInsteadOfRenewing(t *testing.T) {
+// TestCache_Refresh_PodGone_EvictsInsteadOfRenewing proves a refresh for a pod a
+// synced store no longer holds calls no source and drops the entry, while still
+// allowing a later Store, so a store behind on its watch costs one fetch rather
+// than leaving a live pod uncached for good.
+func TestCache_Refresh_PodGone_EvictsInsteadOfRenewing(t *testing.T) {
 	g := NewWithT(t)
 	ctx := context.Background()
 	pods := &podstoretest.Store{}
@@ -34,7 +35,8 @@ func TestCache_Refresh_PodGone_ForgetsInsteadOfRenewing(t *testing.T) {
 	g.Expect(delegate.requests()).To(BeEmpty(), "a pod gone from the node is not renewed")
 	_, _, found := c.items.GetStale("pod")
 	g.Expect(found).To(BeFalse())
-	g.Expect(c.Store(ctx, "pod", entryExpiringIn(2*time.Hour, authMetadata))).To(MatchError(ErrForgotten))
+	g.Expect(c.Store(ctx, "pod", entryExpiringIn(2*time.Hour, authMetadata))).To(Succeed(),
+		"the pod caches again on its next request, since absence is an inference")
 	g.Expect(testutil.ToFloat64(promCacheState.WithLabelValues("pod_not_found"))).To(Equal(notFoundBefore + 1))
 }
 

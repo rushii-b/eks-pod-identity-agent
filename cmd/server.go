@@ -164,10 +164,10 @@ func createServers(ctx context.Context, cfg aws.Config) ([]runnable, error) {
 		RefreshQPS:         refreshQps,
 		EndpointOverridden: overrideEksAuthEndpoint != "",
 		EnableIMDS:         enableIMDSCredentials,
+		EnablePodLiveness:  enablePodLiveness,
 	}
 	workloadIdentityOpts := newWorkloadIdentityServerOpts(cfg)
-	wiClients, podLivenessSync, err := buildSharedCredentialManager(ctx, &credentialOpts, &workloadIdentityOpts,
-		enablePodLiveness)
+	wiClients, podLivenessSync, err := buildSharedCredentialManager(ctx, &credentialOpts, &workloadIdentityOpts)
 	if err != nil {
 		return nil, err
 	}
@@ -202,11 +202,11 @@ var newCredentialManager = handlers.NewCredentialManager
 // buildSharedCredentialManager builds the workload identity clients, nil with the
 // feature off, then the one credential manager every bind host and the session
 // tier share. Its cache refreshes with the clients' shared token minter and,
-// with podLiveness, checks the node-scoped pod store before each renewal. It
-// returns the clients for the workload identity servers and the loop that syncs
-// the pod liveness store, nil when there is none to run.
+// with credentialOpts.EnablePodLiveness, checks the node-scoped pod store before
+// each renewal. It returns the clients for the workload identity servers and the
+// loop that syncs the pod liveness store, nil when there is none to run.
 func buildSharedCredentialManager(ctx context.Context, credentialOpts *handlers.EksCredentialHandlerOpts,
-	workloadIdentityOpts *handlers.WorkloadIdentityServerOpts, podLiveness bool) (*workloadIdentityClients, runnable, error) {
+	workloadIdentityOpts *handlers.WorkloadIdentityServerOpts) (*workloadIdentityClients, runnable, error) {
 	wiClients, err := newWorkloadIdentityClients(ctx, *workloadIdentityOpts)
 	if err != nil {
 		return nil, nil, fmt.Errorf("building the workload identity clients (--%s=false turns workload identity off): %w",
@@ -214,7 +214,7 @@ func buildSharedCredentialManager(ctx context.Context, credentialOpts *handlers.
 	}
 	credentialOpts.WorkloadIdentityTokens = wiClients.credentialTokens()
 	var podLivenessSync runnable
-	if podLiveness {
+	if credentialOpts.EnablePodLiveness {
 		credentialOpts.PodStore, podLivenessSync = newPodLivenessStore(ctx, *credentialOpts,
 			workloadIdentityOpts.NodeKubeconfig, wiClients)
 	}

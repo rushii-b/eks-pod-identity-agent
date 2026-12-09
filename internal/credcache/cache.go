@@ -340,10 +340,15 @@ func (c *Cache) Delete(podUID string) {
 // Forget removes podUID's entry, if it has one, and has every later Store for
 // podUID fail with ErrForgotten. It's for a deleted pod, whose UID never recurs.
 func (c *Cache) Forget(podUID string) {
+	c.forget(podUID)
+}
+
+// forget is Forget, reporting whether the pod had an entry to remove.
+func (c *Cache) forget(podUID string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.forgotten.Set(podUID, struct{}{})
-	c.items.Delete(podUID)
+	return c.items.Delete(podUID)
 }
 
 // contains reports whether the cache holds e for podUID, past its eviction time
@@ -393,13 +398,17 @@ func (c *Cache) onRefresh(podUID string, e *Entry) {
 	// Skip and evict refreshes for pods that no longer exist on this node, so the
 	// agent stops calling AssumeRoleForPodIdentity for them. The store syncs in
 	// the background, and HasPod is false for every pod until it has, so a miss
-	// counts only once it is synced; before that the entry renews as before. The
-	// pod is forgotten rather than deleted, since its UID never recurs, so a
-	// fetch racing this cannot put its credentials back.
+	// counts only once it is synced; before that the entry renews as before.
+	//
+	// The entry is deleted, not forgotten: absence here is an inference, and a
+	// store whose watch has fallen behind reports a live pod as absent. Deleting
+	// costs one fetch when the inference is wrong, and the pod caches again on its
+	// next request. Forget is for evictDeletedPod, which runs on a deletion the
+	// store observed.
 	if c.podChecker != nil && c.podChecker.Synced() && !c.podChecker.HasPod(podUID) {
 		log.Infof("Pod %s no longer present on node; evicting cached credentials instead of renewing", podUID)
 		promCacheState.WithLabelValues("pod_not_found").Inc()
-		c.Forget(podUID)
+		c.Delete(podUID)
 		return
 	}
 
@@ -551,24 +560,15 @@ func (c *Cache) onEvicted(_ string, e *Entry) {
 	promCacheState.WithLabelValues("evicted").Inc()
 }
 
-// evictDeletedPod is registered with the pod checker and invoked with a pod UID
-// when a pod leaves this node. The cache is keyed by pod UID, so it removes that
-// pod's cached credentials immediately rather than waiting for the next scheduled
-// refresh to notice the pod is gone. Like Forget, it also refuses every later
-// Store for the UID, so a renewal or fetch in flight when the pod left cannot
-// cache its credentials again. The pod_deleted metric is incremented only when
-// an entry was actually removed, so it reflects ghost credentials cleaned up
-// rather than every pod deletion observed on the node.
+// evictDeletedPod forgets a pod the store saw leave this node, so its credentials
+// go now rather than at the next refresh and a fetch in flight cannot cache them
+// again. pod_deleted counts only the entries actually removed.
 func (c *Cache) evictDeletedPod(podUID string) {
 	if podUID == "" {
 		return
 	}
-	c.mu.Lock()
-	c.forgotten.Set(podUID, struct{}{})
-	removed := c.items.Delete(podUID)
-	c.mu.Unlock()
 	log := logger.FromContext(context.Background())
-	if removed {
+	if c.forget(podUID) {
 		promCacheState.WithLabelValues("pod_deleted").Inc()
 		log.Infof("Evicted cached credentials for deleted pod %s", podUID)
 		return
